@@ -1,0 +1,111 @@
+Homework 3: Data Warehousing for Data Engineering Zoomcamp 2026
+
+-- -- Query public available table
+-- SELECT station_id, name FROM
+--     bigquery-public-data.new_york_citibike.citibike_stations
+-- LIMIT 100;
+
+
+-- Creating external table referring to gcs path
+CREATE OR REPLACE EXTERNAL TABLE `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`-- `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`
+(
+  VendorID INT64,
+  tpep_pickup_datetime TIMESTAMP,
+  tpep_dropoff_datetime TIMESTAMP,
+  passenger_count INT64,
+  trip_distance FLOAT64,
+  RatecodeID INT64 ,
+  store_and_fwd_flag STRING,
+  PULocationID INT64,
+  DOLocationID INT64,
+  payment_type INT64,
+  fare_amount FLOAT64,
+  extra FLOAT64,
+  mta_tax FLOAT64,
+  tip_amount FLOAT64,
+  tolls_amount FLOAT64,
+  improvement_surcharge FLOAT64,
+  total_amount FLOAT64,
+  congestion_surcharge FLOAT64,
+  airport_fee FLOAT64
+)
+OPTIONS (
+  format = 'PARQUET',
+  -- uris = ['gs://tripdatanyc/yellow_tripdata_2019-*.parquet', 'gs://tripdatanyc/yellow_tripdata_2020-*.parquet']
+  uris = ['gs://tripdatanyc/yellow_tripdata_2024-*.parquet']
+);
+
+
+-- Check yellow trip data
+CREATE TABLE `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_mat`
+as
+(
+SELECT * FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`
+);
+
+
+-- Check yellow trip data
+SELECT count(distinct( PULocationID)) FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`;
+
+
+-- Check yellow trip data
+SELECT  count(*) FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_mat`;
+
+
+-- Check yellow trip data
+SELECT  count(*) FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_mat` where fare_amount = 0
+-- -- Check yellow trip data
+-- SELECT DISTINCT(EXTRACT(YEAR FROM tpep_pickup_datetime)) FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata` ;
+
+-- -- Create a non partitioned table from external table
+-- CREATE OR REPLACE TABLE `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_non_partitioned` AS
+-- SELECT * FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`;
+
+
+-- Create a partitioned table from external table
+CREATE OR REPLACE TABLE `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_partitioned`
+PARTITION BY
+  DATE(tpep_dropoff_datetime) AS
+SELECT * FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata`;
+
+select distinct(VendorID)
+FROM `dinnerbotDEV.external_yellow_tripdata_partitioned`
+WHERE tpep_dropoff_datetime > '2024-03-01'
+AND tpep_dropoff_datetime <= '2024-03-15'
+
+-- distinct VendorIDs between tpep_dropoff_datetime 2024-03-01 and 2024-03-15 (inclusive).
+
+-- -- Impact of partition
+-- -- Scanning 1.6GB of data
+-- SELECT DISTINCT(VendorID)
+-- FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_non_partitioned`
+-- WHERE DATE(tpep_pickup_datetime) BETWEEN '2019-06-01' AND '2019-06-30';
+
+-- -- Scanning ~106 MB of DATA
+-- SELECT DISTINCT(VendorID)
+-- FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_partitioned`
+-- WHERE DATE(tpep_pickup_datetime) BETWEEN '2019-06-01' AND '2019-06-30';
+
+-- -- Let's look into the partitions
+-- SELECT table_name, partition_id, total_rows
+-- FROM `dinnerbot-448608.dinnerbotDEV.INFORMATION_SCHEMA.PARTITIONS`
+-- WHERE table_name = 'external_yellow_tripdata_partitioned'
+-- ORDER BY total_rows DESC;
+
+-- -- Creating a partition and cluster table
+-- CREATE OR REPLACE TABLE `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_clustered`
+-- PARTITION BY DATE(tpep_pickup_datetime)
+-- CLUSTER BY VendorID AS
+-- SELECT * FROM dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata;
+
+-- -- Query scans 1.1 GB
+-- SELECT count(*) as trips
+-- FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_partitioned`
+-- WHERE DATE(tpep_pickup_datetime) BETWEEN '2019-06-01' AND '2020-12-31'
+--   AND VendorID=1;
+
+-- -- Query scans 864.5 MB
+-- SELECT count(*) as trips
+-- FROM `dinnerbot-448608.dinnerbotDEV.external_yellow_tripdata_clustered`
+-- WHERE DATE(tpep_pickup_datetime) BETWEEN '2019-06-01' AND '2020-12-31'
+--   AND VendorID=1;
